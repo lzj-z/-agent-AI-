@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>AI Worker — 工作流观察台</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #161a22; --line: #232936; --muted: #6b7280;
+    --text: #e5e7eb; --accent: #4f8cff; --ok: #22c55e; --warn: #eab308;
+    --err: #ef4444; --running: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+  .app { display: grid; grid-template-columns: 280px 1fr 380px; height: 100vh; }
+  .panel { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .panel:last-child { border-right: 0; border-left: 1px solid var(--line); }
+  .panel header { padding: 12px 14px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14px; display: flex; align-items: center; justify-content: space-between; }
+  .panel main { flex: 1; overflow-y: auto; padding: 8px 12px; }
+  button { background: var(--accent); color: #fff; border: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+  button.secondary { background: #2a3142; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  textarea, input, select { background: #0b0e14; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; width: 100%; font-family: inherit; }
+  textarea { min-height: 60px; resize: vertical; }
+  .muted { color: var(--muted); font-size: 12px; }
+
+  /* Project list */
+  .proj { padding: 8px 10px; border-radius: 6px; cursor: pointer; margin-bottom: 4px; border: 1px solid transparent; }
+  .proj:hover { background: #1c2230; }
+  .proj.active { background: #1c2434; border-color: var(--accent); }
+  .proj .title { font-size: 13px; font-weight: 500; line-height: 1.3; }
+  .proj .meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .new-proj { padding: 12px; border-bottom: 1px solid var(--line); }
+
+  /* Stage timeline */
+  .pipeline-controls { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); align-items: center; }
+  .pipeline-controls .id { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); flex: 1; }
+  .stage { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; background: #131722; overflow: hidden; }
+  .stage header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; cursor: pointer; border-bottom: 1px solid transparent; gap: 12px; }
+  .stage.expanded header { border-bottom-color: var(--line); }
+  .stage .name { font-weight: 600; font-size: 13px; }
+  .stage .status-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .status-pending { background: #2a3142; color: var(--muted); }
+  .status-running { background: #0c2d40; color: var(--running); }
+  .status-succeeded { background: #0f2e1d; color: var(--ok); }
+  .status-failed { background: #3a1414; color: var(--err); }
+  .status-skipped { background: #2a3142; color: var(--muted); }
+
+  /* Progress bar (shown while running) */
+  .stage .progress { height: 3px; background: #1c2230; position: relative; overflow: hidden; display: none; }
+  .stage.running .progress { display: block; }
+  .stage .progress::before {
+    content: ''; position: absolute; left: -40%; top: 0; height: 100%; width: 40%;
+    background: linear-gradient(90deg, transparent, var(--running), transparent);
+    animation: indeterminate 1.4s linear infinite;
+  }
+  @keyframes indeterminate {
+    0% { left: -40%; }
+    100% { left: 100%; }
+  }
+  .stage .elapsed { font-size: 11px; color: var(--running); font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
+
+  .stage .body { padding: 10px 12px 12px; display: none; font-size: 12px; }
+  .stage.expanded .body { display: block; }
+  .stage .row { display: grid; grid-template-columns: 80px 1fr; gap: 8px; padding: 4px 0; }
+  .stage .row .k { color: var(--muted); }
+  .stage .actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .stage pre { background: #0b0e14; border: 1px solid var(--line); border-radius: 6px; padding: 8px; overflow: auto; max-height: 240px; font-size: 11px; margin: 0; white-space: pre-wrap; word-break: break-word; }
+
+  /* Compact summary cards inside stage */
+  .summary { display: grid; gap: 6px; margin-top: 6px; }
+  .summary .item { display: grid; grid-template-columns: 110px 1fr; gap: 8px; padding: 6px 8px; background: #0b0e14; border: 1px solid var(--line); border-radius: 6px; }
+  .summary .item .k { color: var(--muted); font-size: 11px; }
+  .summary .item .v { font-size: 12px; word-break: break-word; }
+  .summary .item .v.gate-pass { color: var(--ok); font-weight: 600; }
+  .summary .item .v.gate-fail { color: var(--err); font-weight: 600; }
+  details.raw { margin-top: 8px; }
+  details.raw summary { font-size: 11px; color: var(--muted); cursor: pointer; padding: 4px 0; user-select: none; }
+  details.raw summary:hover { color: var(--text); }
+
+  /* Events log */
+  .events { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); padding: 8px 12px; border-top: 1px solid var(--line); max-height: 160px; overflow-y: auto; background: #0b0e14; }
+  .events .ev { padding: 1px 0; }
+  .events .t-stage_started { color: var(--running); }
+  .events .t-stage_succeeded { color: var(--ok); }
+  .events .t-stage_failed { color: var(--err); }
+  .events .t-paused, .events .t-gate_blocked { color: var(--warn); }
+
+  /* Chat */
+  .chat-roles { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .chat-roles button { background: #2a3142; color: var(--text); font-size: 11px; padding: 4px 8px; }
+  .chat-roles button.active { background: var(--accent); }
+  .chat-msgs { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { padding: 8px 10px; border-radius: 8px; max-width: 92%; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: #1f3559; }
+  .msg.assistant { align-self: flex-start; background: #1a2030; }
+  .msg.typing { align-self: flex-start; background: #1a2030; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+  .msg.typing .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--running); animation: blink 1.2s infinite ease-in-out; }
+  .msg.typing .dot:nth-child(2) { animation-delay: 0.2s; }
+  .msg.typing .dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink {
+    0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+    40% { opacity: 1; transform: translateY(-2px); }
+  }
+  .chat-input { padding: 8px 12px; border-top: 1px solid var(--line); display: flex; gap: 6px; }
+  .chat-input textarea { flex: 1; min-height: 38px; max-height: 120px; }
+
+  .empty { color: var(--muted); padding: 24px; text-align: center; font-size: 13px; }
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); align-items: center; justify-content: center; z-index: 100; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; width: min(640px, 90vw); max-height: 80vh; overflow: auto; }
+  .modal h3 { margin: 0 0 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- LEFT: project list -->
+  <aside class="panel">
+    <header>项目<button class="secondary" id="refresh-btn">刷新</button></header>
+    <div class="new-proj">
+      <textarea id="idea-input" placeholder="输入产品创意，例如：做一个帮大学生自动排课并推荐自习室的APP"></textarea>
+      <div style="display:flex; justify-content:flex-end; margin-top:6px;">
+        <button id="create-btn">启动新流程</button>
+      </div>
+    </div>
+    <main id="project-list"><div class="empty">暂无项目</div></main>
+  </aside>
+
+  <!-- CENTER: pipeline detail -->
+  <section class="panel" style="border-right:1px solid var(--line); border-left:1px solid var(--line);">
+    <header>
+      <span id="project-title">请选择或创建一个项目</span>
+      <span id="project-status" class="status-pill status-pending"></span>
+    </header>
+    <div class="pipeline-controls" id="pipeline-controls" style="display:none;">
+      <span class="id" id="project-id-text"></span>
+      <button class="secondary" id="pause-btn">暂停</button>
+      <button class="secondary" id="resume-btn">恢复</button>
+      <button class="secondary" id="cancel-btn">取消</button>
+      <button class="secondary" id="open-html-btn">查看原型</button>
+    </div>
+    <main id="stage-list"><div class="empty">选择左侧项目以查看执行详情</div></main>
+    <div class="events" id="events-log"></div>
+  </section>
+
+  <!-- RIGHT: chat -->
+  <aside class="panel">
+    <header>角色对话</header>
+    <div class="chat-roles" id="chat-roles">
+      <button data-role="boss" class="active">Boss</button>
+      <button data-role="market_research">A 市场</button>
+      <button data-role="tech_feasibility_check">B 技术</button>
+      <button data-role="biz_viability_check">C 商业</button>
+      <button data-role="build_prototype">D 原型</button>
+      <button data-role="ops_and_feedback">E 运营</button>
+    </div>
+    <main class="chat-msgs" id="chat-msgs"><div class="empty">选择项目后即可对话</div></main>
+    <div class="chat-input">
+      <textarea id="chat-text" placeholder="向当前角色提问..." disabled></textarea>
+      <button id="chat-send" disabled>发送</button>
+    </div>
+  </aside>
+</div>
+
+<!-- modal: edit stage input -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <h3>修改阶段输入：<span id="modal-stage"></span></h3>
+    <textarea id="modal-input" style="min-height:240px; font-family:ui-monospace,Menlo,monospace;"></textarea>
+    <div style="margin-top:10px; display:flex; gap:8px; justify-content:flex-end;">
+      <button class="secondary" id="modal-cancel">取消</button>
+      <button id="modal-save">保存并标记为待重跑</button>
+    </div>
+    <div class="muted" style="margin-top:6px;">保存后，点击该阶段的"重新执行"按钮以使用新输入运行。</div>
+  </div>
+</div>
+
+<script>
+const STAGE_LABELS = {
+  market_research: "A · 市场调研",
+  tech_feasibility_check: "B · 技术可行性",
+  biz_viability_check: "C · 商业可行性",
+  build_prototype: "D · 原型构建",
+  ops_and_feedback: "E · 运营反馈",
+};
+const STAGE_ORDER = Object.keys(STAGE_LABELS);
+
+const state = {
+  projectId: null,
+  project: null,
+  sse: null,
+  expanded: new Set(),
+  chatRole: "boss",
+  chatPending: false,        // true while waiting for chat reply
+  elapsedTimer: null,        // setInterval handle for running-stage clock
+};
+
+// ---------- API ----------
+const api = {
+  list: () => fetch("/api/projects").then(r => r.json()),
+  create: (idea) => fetch("/api/projects", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({idea})}).then(r => r.json()),
+  get: (id) => fetch(`/api/projects/${id}`).then(r => r.json()),
+  pause: (id) => fetch(`/api/projects/${id}/pause`, {method:"POST"}),
+  resume: (id) => fetch(`/api/projects/${id}/resume`, {method:"POST"}),
+  cancel: (id) => fetch(`/api/projects/${id}/cancel`, {method:"POST"}),
+  override: (id, stage, input) => fetch(`/api/projects/${id}/stages/${stage}/input`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({input})}),
+  rerun: (id, stage) => fetch(`/api/projects/${id}/stages/${stage}/rerun`, {method:"POST"}),
+  chat: (id, role, message) => fetch(`/api/projects/${id}/chat`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({role, message})}).then(r => r.json()),
+};
+
+// ---------- Stage summary extraction ----------
+// Distill each stage output into a few key fields so the timeline reads like
+// a project log instead of a wall of JSON. Full report stays under "查看完整输出".
+const SUMMARY_FIELDS = {
+  market_research:        ["idea_summary","top_user_segment","key_opportunity","market_score","recommendation"],
+  tech_feasibility_check: ["pipeline_gate","verdict","weighted_score","mvp_estimate_weeks","estimated_monthly_cost_cny"],
+  biz_viability_check:    ["pipeline_gate","verdict","average_score","recommended_business_model"],
+  build_prototype:        [],   // handled specially below
+  ops_and_feedback:       ["channel_recommendation","cac_estimate","conversion_rate","day30_summary"],
+};
+
+function summaryFor(stageName, output) {
+  if (!output || typeof output !== "object") return null;
+  if (stageName === "build_prototype") {
+    const html = output.html || "";
+    const aborted = output.aborted;
+    if (aborted) return [{k: "状态", v: "已终止（前置门控未通过）"}];
+    if (!html) return [{k: "状态", v: "尚未生成 HTML"}];
+    return [
+      {k: "HTML 大小", v: html.length.toLocaleString() + " 字符"},
+      {k: "原型", v: '<a href="/api/projects/' + state.projectId + '/html" target="_blank" style="color:var(--accent);">在新标签页打开</a>', html: true},
+    ];
+  }
+  const summary = output.json_summary || {};
+  const fields = SUMMARY_FIELDS[stageName] || [];
+  const items = [];
+  for (const f of fields) {
+    if (summary[f] === undefined || summary[f] === null || summary[f] === "") continue;
+    items.push({k: f, v: summary[f], gate: f === "pipeline_gate" ? summary[f] : null});
+  }
+  return items.length ? items : null;
+}
+
+function renderSummary(stageName, output) {
+  const items = summaryFor(stageName, output);
+  if (!items) return "";
+  const rows = items.map(it => {
+    let cls = "v";
+    if (it.gate === "pass") cls += " gate-pass";
+    if (it.gate === "fail") cls += " gate-fail";
+    const value = it.html ? it.v : escapeHtml(String(it.v));
+    return `<div class="item"><div class="k">${escapeHtml(it.k)}</div><div class="${cls}">${value}</div></div>`;
+  }).join("");
+  return `<div class="summary">${rows}</div>`;
+}
+
+// ---------- Rendering ----------
+function renderProjectList(rows) {
+  const el = document.getElementById("project-list");
+  if (!rows.length) { el.innerHTML = '<div class="empty">暂无项目</div>'; return; }
+  el.innerHTML = rows.map(r => `
+    <div class="proj ${r.id === state.projectId ? 'active' : ''}" data-id="${r.id}">
+      <div class="title">${escapeHtml(r.idea)}</div>
+      <div class="meta">${r.id} · <span class="status-pill status-${r.status}">${r.status}</span></div>
+    </div>
+  `).join("");
+  el.querySelectorAll(".proj").forEach(node => {
+    node.addEventListener("click", () => selectProject(node.dataset.id));
+  });
+}
+
+function fmtDuration(ms) {
+  if (ms == null) return "";
+  if (ms < 1000) return ms + " ms";
+  const s = ms / 1000;
+  if (s < 60) return s.toFixed(1) + " s";
+  const m = Math.floor(s / 60);
+  const rest = (s - m * 60).toFixed(0);
+  return `${m} 分 ${rest} 秒`;
+}
+
+function renderProject(p) {
+  document.getElementById("project-title").textContent = p.idea;
+  const status = document.getElementById("project-status");
+  status.textContent = p.status;
+  status.className = "status-pill status-" + p.status;
+  document.getElementById("project-id-text").textContent = p.id;
+  document.getElementById("pipeline-controls").style.display = "flex";
+
+  const list = document.getElementById("stage-list");
+  list.innerHTML = STAGE_ORDER.map(name => {
+    const s = p.stages[name];
+    const expanded = state.expanded.has(name);
+    const running = s.status === "running";
+    const elapsedAttr = running && s.started_at ? `data-started="${s.started_at}"` : "";
+    const metaParts = [];
+    if (s.duration_ms != null) metaParts.push(fmtDuration(s.duration_ms));
+    if (s.attempt) metaParts.push(`第 ${s.attempt} 次`);
+    const meta = metaParts.join(" · ");
+
+    return `
+      <div class="stage ${expanded ? 'expanded' : ''} ${running ? 'running' : ''}" data-stage="${name}">
+        <header>
+          <div style="min-width:0;">
+            <div class="name">${STAGE_LABELS[name]}</div>
+            <div class="muted">${meta}</div>
+          </div>
+          <span class="elapsed" ${elapsedAttr}>${running ? '执行中…' : ''}</span>
+          <span class="status-pill status-${s.status}">${s.status}</span>
+        </header>
+        <div class="progress"></div>
+        <div class="body">
+          ${running ? `<div class="muted" style="margin-bottom:6px;">${STAGE_LABELS[name]} 正在调用 LLM，请稍候...</div>` : ''}
+          ${s.error ? `<div class="row"><div class="k">错误</div><div style="color:var(--err);">${escapeHtml(s.error.split('\n')[0])}</div></div>` : ''}
+          ${renderSummary(name, s.output)}
+          ${s.output ? `
+            <details class="raw">
+              <summary>查看完整输出</summary>
+              <pre>${escapeHtml(formatOutput(s.output))}</pre>
+            </details>
+          ` : ''}
+          <details class="raw">
+            <summary>查看输入参数</summary>
+            <pre>${escapeHtml(JSON.stringify(s.input, null, 2) || 'null')}</pre>
+          </details>
+          <div class="actions">
+            <button class="secondary" data-act="edit">修改输入</button>
+            <button class="secondary" data-act="rerun">从此阶段重跑</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+  list.querySelectorAll(".stage").forEach(node => {
+    const stageName = node.dataset.stage;
+    node.querySelector("header").addEventListener("click", () => {
+      if (state.expanded.has(stageName)) state.expanded.delete(stageName);
+      else state.expanded.add(stageName);
+      renderProject(state.project);
+    });
+    node.querySelector('[data-act="edit"]')?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openEditModal(stageName, p.stages[stageName].input);
+    });
+    node.querySelector('[data-act="rerun"]')?.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (!confirm(`确定从【${STAGE_LABELS[stageName]}】重跑流程？下游阶段将重置。`)) return;
+      await api.rerun(p.id, stageName);
+    });
+  });
+
+  startElapsedTicker();
+
+  // chat history for current role
+  renderChat(p);
+}
+
+// Tick the "执行中… 12.3 s" label every second for any running stage.
+function startElapsedTicker() {
+  if (state.elapsedTimer) clearInterval(state.elapsedTimer);
+  state.elapsedTimer = setInterval(() => {
+    document.querySelectorAll(".elapsed[data-started]").forEach(el => {
+      const startedMs = Date.parse(el.dataset.started);
+      if (Number.isNaN(startedMs)) return;
+      const dt = Date.now() - startedMs;
+      el.textContent = fmtDuration(dt);
+    });
+  }, 1000);
+}
+
+function renderChat(p) {
+  const role = state.chatRole;
+  const msgs = (p.chats && p.chats[role]) || [];
+  const el = document.getElementById("chat-msgs");
+  if (!msgs.length && !state.chatPending) {
+    el.innerHTML = '<div class="empty">向 ' + (STAGE_LABELS[role] || 'Boss') + ' 提问开始对话</div>';
+  } else {
+    let html = msgs.map(m => `
+      <div class="msg ${m.sender === 'user' ? 'user' : 'assistant'}">${escapeHtml(m.content)}</div>
+    `).join("");
+    if (state.chatPending) {
+      html += `<div class="msg typing"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span style="margin-left:6px;">${STAGE_LABELS[role] || 'Boss'} 正在思考…</span></div>`;
+    }
+    el.innerHTML = html;
+    el.scrollTop = el.scrollHeight;
+  }
+  document.getElementById("chat-text").disabled = state.chatPending;
+  document.getElementById("chat-send").disabled = state.chatPending;
+}
+
+function appendEvent(ev) {
+  const log = document.getElementById("events-log");
+  const t = new Date(ev.ts).toLocaleTimeString();
+  const node = document.createElement("div");
+  node.className = "ev t-" + ev.type;
+  node.textContent = `[${t}] ${ev.type} ${JSON.stringify(ev.payload || {}).slice(0, 200)}`;
+  log.appendChild(node);
+  log.scrollTop = log.scrollHeight;
+}
+
+function formatOutput(out) {
+  if (out == null) return 'null';
+  if (typeof out === 'string') return out;
+  if (typeof out === 'object') {
+    const clone = {...out};
+    if (clone.html && clone.html.length > 400) clone.html = '[' + clone.html.length + ' chars HTML omitted]';
+    if (clone.report && clone.report.length > 2000) clone.report = clone.report.slice(0, 2000) + '\n...[truncated]';
+    return JSON.stringify(clone, null, 2);
+  }
+  return String(out);
+}
+
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+}
+
+// ---------- SSE ----------
+function openStream(pid) {
+  if (state.sse) state.sse.close();
+  const sse = new EventSource(`/api/projects/${pid}/stream`);
+  state.sse = sse;
+  const refresh = async () => {
+    const p = await api.get(pid);
+    state.project = p;
+    renderProject(p);
+    refreshList();
+  };
+  sse.addEventListener("snapshot", (e) => {
+    state.project = JSON.parse(e.data);
+    renderProject(state.project);
+  });
+  ["stage_started","stage_succeeded","stage_failed","paused","resumed","done","failed","input_overridden","rerun_requested","gate_blocked","prototype_saved","chat_assistant","chat_user"].forEach(t => {
+    sse.addEventListener(t, async (e) => {
+      const ev = JSON.parse(e.data);
+      appendEvent(ev);
+      await refresh();
+    });
+  });
+  sse.onerror = () => { /* auto-reconnect by browser */ };
+}
+
+// ---------- Actions ----------
+async function selectProject(pid) {
+  state.projectId = pid;
+  state.expanded.clear();
+  document.getElementById("events-log").innerHTML = "";
+  const p = await api.get(pid);
+  state.project = p;
+  renderProject(p);
+  refreshList();
+  openStream(pid);
+}
+
+async function refreshList() {
+  const rows = await api.list();
+  renderProjectList(rows);
+}
+
+document.getElementById("create-btn").addEventListener("click", async () => {
+  const idea = document.getElementById("idea-input").value.trim();
+  if (!idea) return;
+  const p = await api.create(idea);
+  document.getElementById("idea-input").value = "";
+  await refreshList();
+  selectProject(p.id);
+});
+
+document.getElementById("refresh-btn").addEventListener("click", refreshList);
+
+document.getElementById("pause-btn").addEventListener("click", () => state.projectId && api.pause(state.projectId));
+document.getElementById("resume-btn").addEventListener("click", () => state.projectId && api.resume(state.projectId));
+document.getElementById("cancel-btn").addEventListener("click", () => state.projectId && api.cancel(state.projectId));
+document.getElementById("open-html-btn").addEventListener("click", () => {
+  if (state.projectId) window.open(`/api/projects/${state.projectId}/html`, "_blank");
+});
+
+// chat role tabs
+document.querySelectorAll("#chat-roles button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#chat-roles button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    state.chatRole = btn.dataset.role;
+    if (state.project) renderChat(state.project);
+  });
+});
+
+document.getElementById("chat-send").addEventListener("click", sendChat);
+document.getElementById("chat-text").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+});
+
+async function sendChat() {
+  if (!state.projectId || state.chatPending) return;
+  const ta = document.getElementById("chat-text");
+  const msg = ta.value.trim();
+  if (!msg) return;
+  ta.value = "";
+
+  // Optimistically push the user message and a typing indicator before the
+  // SSE event arrives — feedback within ~16 ms instead of waiting for the LLM.
+  if (!state.project.chats) state.project.chats = {};
+  if (!state.project.chats[state.chatRole]) state.project.chats[state.chatRole] = [];
+  state.project.chats[state.chatRole].push({
+    ts: new Date().toISOString(), sender: "user", content: msg,
+  });
+  state.chatPending = true;
+  renderChat(state.project);
+
+  try {
+    await api.chat(state.projectId, state.chatRole, msg);
+  } catch (e) {
+    alert("对话失败：" + e);
+  } finally {
+    state.chatPending = false;
+    renderChat(state.project);
+    document.getElementById("chat-text").focus();
+  }
+}
+
+// edit modal
+function openEditModal(stage, input) {
+  document.getElementById("modal-stage").textContent = STAGE_LABELS[stage];
+  document.getElementById("modal-input").value = JSON.stringify(input || {}, null, 2);
+  document.getElementById("modal-bg").classList.add("open");
+  document.getElementById("modal-bg").dataset.stage = stage;
+}
+document.getElementById("modal-cancel").addEventListener("click", () => {
+  document.getElementById("modal-bg").classList.remove("open");
+});
+document.getElementById("modal-save").addEventListener("click", async () => {
+  const stage = document.getElementById("modal-bg").dataset.stage;
+  let parsed;
+  try { parsed = JSON.parse(document.getElementById("modal-input").value); }
+  catch (e) { alert("JSON 解析失败：" + e.message); return; }
+  await api.override(state.projectId, stage, parsed);
+  document.getElementById("modal-bg").classList.remove("open");
+});
+
+// init
+refreshList();
+</script>
+</body>
+</html>

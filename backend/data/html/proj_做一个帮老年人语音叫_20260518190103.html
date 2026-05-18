@@ -1,0 +1,963 @@
+<!--
+  产品原型: 声行出行 - 语音叫车助手  版本: v0.1 MVP
+  目标用户: 65-75岁，有独立社交/购物/就医需求，但被现有网约车APP操作劝退的日常出行老人
+  商业模式: B端订阅服务 - 向养老社区、医院、保险公司等机构收取年度服务费
+  页面清单: 首页(Landing) / 叫车页(常去地点+语音) / 叫车等待页 / 行程确认页 / 紧急联系弹窗 / 机构服务方案页
+  MVP 范围: 已包含 [语音唤醒入口、常去地点快捷叫车、模拟语音识别、行程状态展示、语音播报反馈、一键紧急联系、B端定价展示]
+           未包含 [方言识别、真实语音识别API、真实地图SDK、行程分享、历史记录管理、B端管理后台、支付集成]
+-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>声行出行 - 语音叫车助手</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com">
+    </script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'brand-navy': '#1B3A5C',
+                        'brand-warm': '#FFFBF5',
+                        'brand-orange': '#E67E22',
+                        'brand-orange-hover': '#D4701A',
+                        'brand-green': '#27AE60',
+                        'brand-red': '#E74C3C',
+                        'brand-dark': '#2C3E50',
+                        'brand-light-gray': '#F5F0EB',
+                        'brand-card': '#FFFFFF',
+                    },
+                    fontSize: {
+                        'xxl': '2rem',
+                        'xl': '1.5rem',
+                        'lg': '1.25rem',
+                        'base': '1.125rem',
+                        'sm': '0.95rem',
+                    },
+                    borderRadius: {
+                        'xl': '1.25rem',
+                        '2xl': '1.75rem',
+                    },
+                    animation: {
+                        'pulse-soft': 'pulseSoft 2s ease-in-out infinite',
+                        'bounce-gentle': 'bounceGentle 1.5s ease-in-out infinite',
+                        'fade-in': 'fadeIn 0.4s ease-out',
+                        'slide-up': 'slideUp 0.45s ease-out',
+                        'ripple': 'ripple 1.2s ease-out infinite',
+                    },
+                    keyframes: {
+                        pulseSoft: {
+                            '0%, 100%': { transform: 'scale(1)', opacity: '1' },
+                            '50%': { transform: 'scale(1.04)', opacity: '0.85' },
+                        },
+                        bounceGentle: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-8px)' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(30px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        ripple: {
+                            '0%': { boxShadow: '0 0 0 0 rgba(230, 126, 34, 0.5)' },
+                            '70%': { boxShadow: '0 0 0 28px rgba(230, 126, 34, 0)' },
+                            '100%': { boxShadow: '0 0 0 0 rgba(230, 126, 34, 0)' },
+                        },
+                    },
+                },
+            },
+        };
+    </script>
+
+    <!-- Font Awesome CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <style>
+        /* 全局老年友好样式 */
+        :root {
+            --safe-bottom: env(safe-area-inset-bottom, 20px);
+        }
+
+        * {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+            background-color: #FFFBF5;
+            color: #2C3E50;
+            min-height: 100vh;
+            min-height: 100dvh;
+            overflow-x: hidden;
+            letter-spacing: 0.02em;
+            line-height: 1.6;
+        }
+
+        /* 大按钮基础样式 */
+        .btn-touch {
+            min-height: 60px;
+            min-width: 60px;
+            font-size: 1.25rem;
+            font-weight: 600;
+            border-radius: 1rem;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+        }
+        .btn-touch:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+        }
+        .btn-touch:focus-visible {
+            outline: 4px solid #2980B9;
+            outline-offset: 3px;
+        }
+
+        /* 大卡片 */
+        .card-large {
+            background: #FFFFFF;
+            border-radius: 1.25rem;
+            padding: 1.25rem 1.5rem;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+            border: 2px solid transparent;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            min-height: 72px;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .card-large:active {
+            border-color: #E67E22;
+            background-color: #FFF9F2;
+            transform: scale(0.98);
+        }
+        .card-large:focus-visible {
+            outline: 4px solid #2980B9;
+            outline-offset: 3px;
+            border-color: #E67E22;
+        }
+
+        /* 页面容器 */
+        .page {
+            display: none;
+            animation: fadeIn 0.4s ease-out;
+            padding-bottom: calc(80px + var(--safe-bottom));
+            min-height: 100vh;
+            min-height: 100dvh;
+        }
+        .page.active {
+            display: block;
+        }
+
+        /* 底部导航 */
+        .bottom-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #FFFFFF;
+            border-top: 1px solid #E8E3DC;
+            padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 8px));
+            z-index: 40;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            gap: 0.5rem;
+            box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.04);
+        }
+        .bottom-bar-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.3rem;
+            font-size: 0.85rem;
+            color: #7F8C8D;
+            cursor: pointer;
+            padding: 0.5rem 1rem;
+            border-radius: 0.75rem;
+            transition: all 0.2s ease;
+            background: transparent;
+            border: none;
+            font-weight: 500;
+        }
+        .bottom-bar-btn i {
+            font-size: 1.5rem;
+        }
+        .bottom-bar-btn:active,
+        .bottom-bar-btn.active-nav {
+            color: #E67E22;
+            background: #FFF9F2;
+        }
+        .bottom-bar-btn:focus-visible {
+            outline: 3px solid #2980B9;
+            outline-offset: 2px;
+        }
+
+        /* 麦克风大按钮 */
+        .mic-btn-huge {
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #E67E22, #F0903D);
+            border: none;
+            color: white;
+            font-size: 3rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 8px 32px rgba(230, 126, 34, 0.35);
+            animation: ripple 1.8s ease-out infinite;
+            transition: all 0.25s ease;
+            position: relative;
+        }
+        .mic-btn-huge:active {
+            transform: scale(0.9);
+            box-shadow: 0 4px 18px rgba(230, 126, 34, 0.45);
+            animation: none;
+        }
+        .mic-btn-huge:focus-visible {
+            outline: 6px solid #2980B9;
+            outline-offset: 6px;
+            animation: none;
+        }
+
+        /* 状态指示器 */
+        .status-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            display: inline-block;
+            animation: pulseSoft 1.2s ease-in-out infinite;
+        }
+        .status-dot.searching {
+            background: #E67E22;
+        }
+        .status-dot.found {
+            background: #27AE60;
+        }
+
+        /* 弹窗遮罩 */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.55);
+            z-index: 90;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            animation: fadeIn 0.3s ease-out;
+        }
+        .modal-overlay.active {
+            display: flex;
+        }
+        .modal-content {
+            background: #FFFFFF;
+            border-radius: 1.5rem;
+            padding: 2rem 1.5rem 1.5rem;
+            max-width: 420px;
+            width: 100%;
+            text-align: center;
+            animation: slideUp 0.4s ease-out;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+        }
+
+        /* 语音识别动画条 */
+        .voice-bar {
+            display: inline-block;
+            width: 5px;
+            height: 24px;
+            background: #E67E22;
+            border-radius: 3px;
+            margin: 0 2px;
+            animation: voiceWave 0.6s ease-in-out infinite;
+        }
+        .voice-bar:nth-child(1) {
+            animation-delay: 0s;
+        }
+        .voice-bar:nth-child(2) {
+            animation-delay: 0.1s;
+        }
+        .voice-bar:nth-child(3) {
+            animation-delay: 0.2s;
+        }
+        .voice-bar:nth-child(4) {
+            animation-delay: 0.3s;
+        }
+        .voice-bar:nth-child(5) {
+            animation-delay: 0.4s;
+        }
+        @keyframes voiceWave {
+            0%,
+            100% {
+                height: 12px;
+                opacity: 0.5;
+            }
+            50% {
+                height: 36px;
+                opacity: 1;
+            }
+        }
+
+        /* 定价卡片高亮 */
+        .pricing-highlight {
+            border: 3px solid #E67E22;
+            background: #FFFBF5;
+            position: relative;
+        }
+        .pricing-highlight::before {
+            content: '推荐';
+            position: absolute;
+            top: -14px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #E67E22;
+            color: #fff;
+            padding: 4px 16px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        /* 滚动条美化 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D5CFC7;
+            border-radius: 3px;
+        }
+
+        /* 响应式 */
+        @media (min-width: 768px) {
+            .page {
+                max-width: 480px;
+                margin: 0 auto;
+                border-left: 1px solid #E8E3DC;
+                border-right: 1px solid #E8E3DC;
+                box-shadow: 0 0 40px rgba(0, 0, 0, 0.06);
+            }
+            .bottom-bar {
+                max-width: 480px;
+                left: 50%;
+                transform: translateX(-50%);
+                border-radius: 1rem 1rem 0 0;
+            }
+        }
+    </style>
+</head>
+<body class="bg-brand-warm">
+
+    <!-- ==================== 页面1: 首页 Landing ==================== -->
+    <div id="home-page" class="page active">
+        <!-- 顶部品牌区 -->
+        <div class="px-5 pt-6 pb-4 text-center">
+            <div class="inline-flex items-center gap-2 bg-white/70 backdrop-blur px-4 py-2 rounded-full shadow-sm mb-3">
+                <i class="fa-solid fa-building text-brand-orange text-xl"></i>
+                <span class="text-brand-dark font-semibold text-base">阳光颐养社区 · 智慧出行</span>
+            </div>
+            <h1 class="text-3xl font-bold text-brand-navy mt-3 tracking-wide">声行出行</h1>
+            <p class="text-brand-dark/60 text-base mt-1">语音叫车，一说就走</p>
+        </div>
+
+        <!-- 核心CTA - 巨大麦克风 -->
+        <div class="flex flex-col items-center justify-center mt-8 mb-6">
+            <button id="main-mic-btn" class="mic-btn-huge" aria-label="点击开始语音叫车" title="点击说出您想去的地方">
+                <i class="fa-solid fa-microphone"></i>
+            </button>
+            <p class="text-brand-dark/70 text-lg mt-5 font-medium text-center px-6">
+                点击上方按钮<br>说出您想去的地方
+            </p>
+            <p class="text-brand-dark/45 text-sm mt-2 flex items-center gap-1">
+                <i class="fa-solid fa-volume-high text-brand-orange"></i> 支持语音播报引导
+            </p>
+        </div>
+
+        <!-- 快捷入口卡片 -->
+        <div class="px-5 space-y-3 mt-6">
+            <button class="card-large w-full text-left" onclick="navigateTo('booking-page')" aria-label="查看常用地点并叫车">
+                <span class="text-3xl">📍</span>
+                <div class="flex-1">
+                    <span class="text-xl font-semibold text-brand-dark block">常用地点叫车</span>
+                    <span class="text-sm text-brand-dark/50">家、医院、菜市场等</span>
+                </div>
+                <i class="fa-solid fa-chevron-right text-brand-dark/30 text-xl"></i>
+            </button>
+            <button class="card-large w-full text-left" onclick="openEmergencyModal()" aria-label="紧急联系家人">
+                <span class="text-3xl">🆘</span>
+                <div class="flex-1">
+                    <span class="text-xl font-semibold text-brand-red block">紧急联系</span>
+                    <span class="text-sm text-brand-dark/50">一键呼叫预设联系人</span>
+                </div>
+                <i class="fa-solid fa-chevron-right text-brand-dark/30 text-xl"></i>
+            </button>
+            <button class="card-large w-full text-left" onclick="navigateTo('pricing-page')" aria-label="查看机构服务方案">
+                <span class="text-3xl">📋</span>
+                <div class="flex-1">
+                    <span class="text-xl font-semibold text-brand-dark block">服务方案</span>
+                    <span class="text-sm text-brand-dark/50">机构采购 · 年度服务</span>
+                </div>
+                <i class="fa-solid fa-chevron-right text-brand-dark/30 text-xl"></i>
+            </button>
+        </div>
+
+        <!-- 底部提示 -->
+        <div class="text-center mt-8 pb-4 text-brand-dark/35 text-sm">
+            <i class="fa-solid fa-shield-halved"></i> 由社区统一结算，您无需付费
+        </div>
+    </div>
+
+    <!-- ==================== 页面2: 叫车页 ==================== -->
+    <div id="booking-page" class="page">
+        <!-- 顶部导航 -->
+        <div class="flex items-center gap-3 px-5 pt-5 pb-3">
+            <button class="btn-touch bg-white text-brand-dark px-4 py-3 flex items-center gap-2 shadow-sm" onclick="navigateTo('home-page')" aria-label="返回首页">
+                <i class="fa-solid fa-arrow-left text-xl"></i>
+                <span class="text-lg font-semibold">返回</span>
+            </button>
+            <h2 class="text-2xl font-bold text-brand-navy flex-1 text-center">我要叫车</h2>
+            <div class="w-16"></div>
+        </div>
+
+        <!-- 语音输入区 -->
+        <div class="px-5 mt-4">
+            <div id="voice-input-area" class="bg-white rounded-2xl p-5 shadow-sm text-center border-2 border-dashed border-brand-orange/30">
+                <p class="text-lg text-brand-dark/70 mb-3 font-medium">👆 点击下方麦克风，说出目的地</p>
+                <div id="voice-animation" class="flex items-center justify-center gap-1 h-12 mb-3 hidden">
+                    <span class="voice-bar"></span>
+                    <span class="voice-bar"></span>
+                    <span class="voice-bar"></span>
+                    <span class="voice-bar"></span>
+                    <span class="voice-bar"></span>
+                </div>
+                <p id="voice-result" class="text-xl font-bold text-brand-navy hidden"></p>
+                <p id="voice-hint" class="text-sm text-brand-dark/50">例如："我要去市人民医院"</p>
+                <button id="voice-mic-btn" class="btn-touch bg-brand-orange text-white px-8 py-4 mt-3 inline-flex items-center gap-3 shadow-lg" aria-label="点击开始语音输入">
+                    <i class="fa-solid fa-microphone text-2xl"></i>
+                    <span class="text-xl">点击说话</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 常去地点 -->
+        <div class="px-5 mt-6">
+            <p class="text-lg font-semibold text-brand-dark/60 mb-3 flex items-center gap-2">
+                <i class="fa-solid fa-star text-brand-orange"></i> 常去地点（点击立即叫车）
+            </p>
+            <div class="space-y-3">
+                <button class="card-large w-full text-left" onclick="quickBook('家', '朝阳区建国路88号阳光家园3号楼')" aria-label="叫车回家">
+                    <span class="text-3xl">🏠</span>
+                    <div class="flex-1">
+                        <span class="text-xl font-semibold text-brand-dark block">家</span>
+                        <span class="text-sm text-brand-dark/50">朝阳区建国路88号阳光家园</span>
+                    </div>
+                    <span class="text-brand-orange font-semibold text-base">叫车→</span>
+                </button>
+                <button class="card-large w-full text-left" onclick="quickBook('市人民医院', '东城区东交民巷1号')" aria-label="叫车去市人民医院">
+                    <span class="text-3xl">🏥</span>
+                    <div class="flex-1">
+                        <span class="text-xl font-semibold text-brand-dark block">市人民医院</span>
+                        <span class="text-sm text-brand-dark/50">东城区东交民巷1号</span>
+                    </div>
+                    <span class="text-brand-orange font-semibold text-base">叫车→</span>
+                </button>
+                <button class="card-large w-full text-left" onclick="quickBook('社区菜市场', '朝阳区西大望路甲12号')" aria-label="叫车去社区菜市场">
+                    <span class="text-3xl">🛒</span>
+                    <div class="flex-1">
+                        <span class="text-xl font-semibold text-brand-dark block">社区菜市场</span>
+                        <span class="text-sm text-brand-dark/50">朝阳区西大望路甲12号</span>
+                    </div>
+                    <span class="text-brand-orange font-semibold text-base">叫车→</span>
+                </button>
+                <button class="card-large w-full text-left" onclick="quickBook('中山公园', '东城区中华路4号')" aria-label="叫车去中山公园">
+                    <span class="text-3xl">🌳</span>
+                    <div class="flex-1">
+                        <span class="text-xl font-semibold text-brand-dark block">中山公园</span>
+                        <span class="text-sm text-brand-dark/50">东城区中华路4号</span>
+                    </div>
+                    <span class="text-brand-orange font-semibold text-base">叫车→</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 页面3: 叫车等待页 ==================== -->
+    <div id="waiting-page" class="page">
+        <div class="flex flex-col items-center justify-center min-h-screen px-5 text-center">
+            <!-- 动画 -->
+            <div class="relative mb-6">
+                <div class="w-32 h-32 rounded-full bg-brand-orange/15 flex items-center justify-center">
+                    <i class="fa-solid fa-car-side text-5xl text-brand-orange animate-bounce-gentle"></i>
+                </div>
+                <div class="absolute -bottom-2 left-1/2 -translate-x-1/2 flex gap-2">
+                    <span class="status-dot searching"></span>
+                    <span class="status-dot searching" style="animation-delay:0.3s;"></span>
+                    <span class="status-dot searching" style="animation-delay:0.6s;"></span>
+                </div>
+            </div>
+            <h2 class="text-2xl font-bold text-brand-navy mb-2">正在为您叫车...</h2>
+            <p id="waiting-dest" class="text-lg text-brand-dark/60 mb-4">目的地：--</p>
+            <div class="bg-white rounded-xl px-6 py-4 shadow-sm inline-block">
+                <p class="text-brand-dark/50 text-base">预计等待 <span class="text-brand-orange font-bold text-xl">30-60</span> 秒</p>
+            </div>
+            <button class="btn-touch bg-white text-brand-dark px-6 py-3 mt-8 shadow-sm" onclick="cancelBooking()" aria-label="取消叫车">
+                <span class="text-lg">取消叫车</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 页面4: 行程确认页 ==================== -->
+    <div id="confirmed-page" class="page">
+        <!-- 顶部 -->
+        <div class="flex items-center gap-3 px-5 pt-5 pb-3">
+            <button class="btn-touch bg-white text-brand-dark px-4 py-3 flex items-center gap-2 shadow-sm" onclick="navigateTo('home-page')" aria-label="返回首页">
+                <i class="fa-solid fa-arrow-left text-xl"></i>
+                <span class="text-lg font-semibold">返回</span>
+            </button>
+            <h2 class="text-2xl font-bold text-brand-navy flex-1 text-center">行程已确认</h2>
+            <div class="w-16"></div>
+        </div>
+
+        <!-- 成功提示 -->
+        <div class="px-5 mt-4">
+            <div class="bg-brand-green/10 rounded-2xl p-5 text-center border-2 border-brand-green/30">
+                <i class="fa-solid fa-circle-check text-5xl text-brand-green mb-3"></i>
+                <p class="text-2xl font-bold text-brand-green">车辆已找到！</p>
+                <p class="text-base text-brand-dark/60 mt-1">请耐心等待司机到达</p>
+            </div>
+        </div>
+
+        <!-- 司机信息卡片 -->
+        <div class="px-5 mt-5">
+            <div class="bg-white rounded-2xl p-5 shadow-sm">
+                <div class="flex items-center gap-4 mb-4">
+                    <div class="w-16 h-16 bg-brand-navy rounded-full flex items-center justify-center text-white text-2xl font-bold">
+                        <i class="fa-solid fa-user"></i>
+                    </div>
+                    <div>
+                        <p class="text-xl font-bold text-brand-dark">张师傅</p>
+                        <p class="text-base text-brand-dark/60">评分 4.9 ⭐ · 已接 2,300+ 单</p>
+                    </div>
+                </div>
+                <div class="border-t border-gray-100 pt-4 space-y-3">
+                    <div class="flex items-center gap-3 text-lg">
+                        <span class="text-2xl">🚗</span>
+                        <span class="text-brand-dark font-semibold">白色 丰田卡罗拉</span>
+                    </div>
+                    <div class="flex items-center gap-3 text-lg">
+                        <span class="text-2xl">🔢</span>
+                        <span class="text-brand-dark font-semibold tracking-wider">京B·12345</span>
+                    </div>
+                    <div class="flex items-center gap-3 text-lg">
+                        <span class="text-2xl">⏱️</span>
+                        <span class="text-brand-dark">预计 <span class="text-brand-orange font-bold text-xl">3</span> 分钟后到达</span>
+                    </div>
+                    <div class="flex items-center gap-3 text-lg">
+                        <span class="text-2xl">📍</span>
+                        <span id="confirmed-dest" class="text-brand-dark font-semibold">目的地：--</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 操作按钮 -->
+        <div class="px-5 mt-5 space-y-3">
+            <button class="btn-touch bg-brand-green text-white w-full text-xl py-4 flex items-center justify-center gap-3 shadow-lg" aria-label="联系司机">
+                <i class="fa-solid fa-phone"></i> 联系司机
+            </button>
+            <button class="btn-touch bg-brand-red text-white w-full text-xl py-4 flex items-center justify-center gap-3 shadow-lg" onclick="openEmergencyModal()" aria-label="紧急联系">
+                <i class="fa-solid fa-triangle-exclamation"></i> 紧急联系
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 页面5: 机构服务方案（定价页） ==================== -->
+    <div id="pricing-page" class="page">
+        <div class="flex items-center gap-3 px-5 pt-5 pb-3">
+            <button class="btn-touch bg-white text-brand-dark px-4 py-3 flex items-center gap-2 shadow-sm" onclick="navigateTo('home-page')" aria-label="返回首页">
+                <i class="fa-solid fa-arrow-left text-xl"></i>
+                <span class="text-lg font-semibold">返回</span>
+            </button>
+            <h2 class="text-2xl font-bold text-brand-navy flex-1 text-center">机构服务方案</h2>
+            <div class="w-16"></div>
+        </div>
+
+        <div class="px-5 mt-4">
+            <p class="text-center text-brand-dark/60 text-base mb-6">
+                为养老社区、医院、保险公司提供<br>一站式智慧出行解决方案
+            </p>
+
+            <!-- 定价卡片 -->
+            <div class="space-y-4">
+                <!-- 基础版 -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm">
+                    <h3 class="text-xl font-bold text-brand-navy">🏘️ 基础版</h3>
+                    <p class="text-brand-dark/50 text-sm mt-1">适合小型养老社区（≤50位老人）</p>
+                    <div class="text-3xl font-bold text-brand-navy mt-3">¥8,800<span class="text-base font-normal text-brand-dark/50">/年</span></div>
+                    <ul class="mt-4 space-y-2 text-base text-brand-dark/70">
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>50个老人账号</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>基础常去地点预设</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>语音叫车核心功能</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>月度出行报告</li>
+                    </ul>
+                </div>
+
+                <!-- 标准版（推荐） -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm pricing-highlight">
+                    <h3 class="text-xl font-bold text-brand-navy">🏢 标准版</h3>
+                    <p class="text-brand-dark/50 text-sm mt-1">适合中型养老机构（≤200位老人）</p>
+                    <div class="text-3xl font-bold text-brand-orange mt-3">¥19,800<span class="text-base font-normal text-brand-dark/50">/年</span></div>
+                    <ul class="mt-4 space-y-2 text-base text-brand-dark/70">
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>200个老人账号</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>机构管理后台</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>紧急联系人智能通知</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>每周出行数据看板</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>专属客服通道</li>
+                    </ul>
+                </div>
+
+                <!-- 旗舰版 -->
+                <div class="bg-white rounded-2xl p-5 shadow-sm">
+                    <h3 class="text-xl font-bold text-brand-navy">🏥 旗舰版</h3>
+                    <p class="text-brand-dark/50 text-sm mt-1">适合大型医院/保险集团（不限人数）</p>
+                    <div class="text-3xl font-bold text-brand-navy mt-3">¥49,800<span class="text-base font-normal text-brand-dark/50">/年</span></div>
+                    <ul class="mt-4 space-y-2 text-base text-brand-dark/70">
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>不限老人账号数</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>API系统对接</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>定制化品牌界面</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>实时出行数据大屏</li>
+                        <li><i class="fa-solid fa-check text-brand-green mr-2"></i>7×24小时专属运维</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- 联系入口 -->
+            <div class="text-center mt-6 pb-4">
+                <button class="btn-touch bg-brand-orange text-white px-8 py-4 text-xl font-semibold shadow-lg inline-flex items-center gap-3" aria-label="联系销售咨询">
+                    <i class="fa-solid fa-headset"></i> 联系销售咨询
+                </button>
+                <p class="text-brand-dark/40 text-sm mt-3">所有方案均含14天免费试用</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 紧急联系弹窗 ==================== -->
+    <div id="emergency-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="紧急联系">
+        <div class="modal-content">
+            <div class="text-6xl mb-4">🆘</div>
+            <h3 class="text-2xl font-bold text-brand-red mb-2">紧急联系</h3>
+            <p class="text-lg text-brand-dark/70 mb-6">将立即拨打预设紧急联系人</p>
+            <div class="bg-brand-light-gray rounded-xl p-4 mb-5">
+                <p class="text-lg text-brand-dark font-semibold">👤 儿子 · 张先生</p>
+                <p class="text-2xl font-bold text-brand-navy tracking-wider mt-1">138****8888</p>
+            </div>
+            <div class="flex gap-3">
+                <button class="btn-touch bg-gray-200 text-brand-dark flex-1 py-3 text-lg" onclick="closeEmergencyModal()" aria-label="取消紧急联系">取消</button>
+                <button class="btn-touch bg-brand-red text-white flex-1 py-3 text-lg font-bold flex items-center justify-center gap-2" onclick="callEmergency()" aria-label="确认拨打紧急联系">
+                    <i class="fa-solid fa-phone"></i> 立即拨打
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 底部导航栏 ==================== -->
+    <div class="bottom-bar" id="bottom-nav">
+        <button class="bottom-bar-btn active-nav" onclick="navigateTo('home-page')" aria-label="首页" data-page="home-page">
+            <i class="fa-solid fa-house"></i>
+            <span>首页</span>
+        </button>
+        <button class="bottom-bar-btn" onclick="navigateTo('booking-page')" aria-label="叫车" data-page="booking-page">
+            <i class="fa-solid fa-taxi"></i>
+            <span>叫车</span>
+        </button>
+        <button class="bottom-bar-btn" onclick="openEmergencyModal()" aria-label="紧急联系">
+            <i class="fa-solid fa-phone-volume text-brand-red"></i>
+            <span class="text-brand-red font-semibold">紧急</span>
+        </button>
+        <button class="bottom-bar-btn" onclick="navigateTo('pricing-page')" aria-label="服务方案" data-page="pricing-page">
+            <i class="fa-solid fa-file-contract"></i>
+            <span>方案</span>
+        </button>
+    </div>
+
+    <!-- ==================== Toast 提示 ==================== -->
+    <div id="toast" style="position:fixed;top:24px;left:50%;transform:translateX(-50%);z-index:100;background:#1B3A5C;color:#fff;padding:14px 24px;border-radius:30px;font-size:1.1rem;font-weight:600;display:none;white-space:nowrap;box-shadow:0 8px 28px rgba(0,0,0,0.25);pointer-events:none;letter-spacing:0.03em;">
+    </div>
+
+    <script>
+        // ============ 全局状态 ============
+        let currentPage = 'home-page';
+        let currentBooking = null;
+        let waitingTimer = null;
+        let isVoiceListening = false;
+
+        // ============ 语音播报引擎 ============
+        function speak(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'zh-CN';
+                utterance.rate = 0.85;
+                utterance.pitch = 1.05;
+                utterance.volume = 1;
+                // 延迟一下确保cancel生效
+                setTimeout(() => {
+                    window.speechSynthesis.speak(utterance);
+                }, 80);
+            }
+        }
+
+        // ============ Toast ============
+        let toastTimeout;
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.style.display = 'block';
+            toast.style.animation = 'fadeIn 0.3s ease-out';
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.style.display = 'none';
+            }, 2200);
+        }
+
+        // ============ 页面导航 ============
+        function navigateTo(pageId) {
+            // 隐藏所有页面
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            // 显示目标页面
+            const target = document.getElementById(pageId);
+            if (target) {
+                target.classList.add('active');
+                currentPage = pageId;
+                // 滚动到顶部
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                // 更新底部导航高亮
+                updateBottomNav(pageId);
+                // 语音引导
+                if (pageId === 'booking-page') {
+                    setTimeout(() => speak('请选择您要去的地方，或者点击麦克风按钮说出目的地'), 500);
+                } else if (pageId === 'home-page') {
+                    setTimeout(() => speak('欢迎使用声行出行，点击中间的大按钮开始叫车'), 400);
+                } else if (pageId === 'pricing-page') {
+                    setTimeout(() => speak('查看机构服务方案，选择适合您的年度计划'), 400);
+                }
+                // 如果离开等待页，清除计时器
+                if (pageId !== 'waiting-page' && waitingTimer) {
+                    clearTimeout(waitingTimer);
+                    waitingTimer = null;
+                }
+            }
+        }
+
+        function updateBottomNav(pageId) {
+            document.querySelectorAll('.bottom-bar-btn').forEach(btn => {
+                btn.classList.remove('active-nav');
+                if (btn.dataset.page === pageId) {
+                    btn.classList.add('active-nav');
+                }
+            });
+        }
+
+        // ============ 主麦克风按钮（首页） ============
+        document.getElementById('main-mic-btn').addEventListener('click', function() {
+            // 点击动画反馈
+            this.style.transform = 'scale(0.88)';
+            setTimeout(() => {
+                this.style.transform = '';
+            }, 200);
+            // 语音播报
+            speak('请说出您想去的地方');
+            // 跳转到叫车页
+            setTimeout(() => {
+                navigateTo('booking-page');
+                // 自动触发语音输入模拟
+                setTimeout(() => simulateVoiceInput(), 800);
+            }, 300);
+        });
+
+        // ============ 语音输入模拟 ============
+        document.getElementById('voice-mic-btn').addEventListener('click', function() {
+            simulateVoiceInput();
+        });
+
+        function simulateVoiceInput() {
+            if (isVoiceListening) return;
+            isVoiceListening = true;
+
+            const animDiv = document.getElementById('voice-animation');
+            const resultP = document.getElementById('voice-result');
+            const hintP = document.getElementById('voice-hint');
+            const micBtn = document.getElementById('voice-mic-btn');
+
+            // 显示动画
+            animDiv.classList.remove('hidden');
+            resultP.classList.add('hidden');
+            hintP.textContent = '正在聆听...';
+            micBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin text-2xl"></i><span class="text-xl">聆听中...</span>';
+            micBtn.style.background = '#E74C3C';
+            speak('请说话');
+
+            // 模拟2秒后识别出结果
+            const mockDestinations = [
+                '市人民医院',
+                '中山公园',
+                '社区菜市场',
+                '回家',
+                '朝阳区建国路88号'
+            ];
+            const randomDest = mockDestinations[Math.floor(Math.random() * mockDestinations.length)];
+
+            setTimeout(() => {
+                animDiv.classList.add('hidden');
+                resultP.textContent = '🗣️ "' + randomDest + '"';
+                resultP.classList.remove('hidden');
+                hintP.textContent = '识别成功！点击确认开始叫车';
+                micBtn.innerHTML = '<i class="fa-solid fa-check text-2xl"></i><span class="text-xl">确认叫车</span>';
+                micBtn.style.background = '#27AE60';
+                isVoiceListening = false;
+                speak('识别成功：' + randomDest + '，请点击确认叫车');
+
+                // 点击确认后叫车
+                micBtn.onclick = function() {
+                    quickBook(randomDest, randomDest + '（语音输入）');
+                    micBtn.onclick = simulateVoiceInput;
+                    micBtn.innerHTML =
+                        '<i class="fa-solid fa-microphone text-2xl"></i><span class="text-xl">点击说话</span>';
+                    micBtn.style.background = '#E67E22';
+                    resultP.classList.add('hidden');
+                    hintP.textContent = '例如："我要去市人民医院"';
+                };
+            }, 2000);
+        }
+
+        // ============ 快速叫车 ============
+        function quickBook(destName, destAddr) {
+            currentBooking = {
+                destination: destName,
+                address: destAddr,
+                driver: { name: '张师傅', rating: '4.9', car: '白色 丰田卡罗拉', plate: '京B·12345',
+                eta: '3分钟' },
+            };
+            // 更新等待页
+            document.getElementById('waiting-dest').textContent = '目的地：' + destName;
+            // 更新确认页
+            document.getElementById('confirmed-dest').textContent = '目的地：' + destAddr;
+            // 跳转等待页
+            navigateTo('waiting-page');
+            speak('正在为您叫车，目的地：' + destName + '，请稍候');
+            showToast('🔍 正在为您寻找车辆...');
+
+            // 模拟等待后跳转确认页
+            waitingTimer = setTimeout(() => {
+                navigateTo('confirmed-page');
+                speak('已为您找到车辆，司机张师傅，预计3分钟后到达，请耐心等待');
+                showToast('✅ 车辆已找到！');
+                waitingTimer = null;
+            }, 2500);
+        }
+
+        function cancelBooking() {
+            if (waitingTimer) {
+                clearTimeout(waitingTimer);
+                waitingTimer = null;
+            }
+            speak('已取消叫车');
+            showToast('已取消叫车');
+            navigateTo('booking-page');
+        }
+
+        // ============ 紧急联系弹窗 ============
+        function openEmergencyModal() {
+            document.getElementById('emergency-modal').classList.add('active');
+            speak('正在打开紧急联系，将拨打预设联系人');
+        }
+
+        function closeEmergencyModal() {
+            document.getElementById('emergency-modal').classList.remove('active');
+            speak('已取消');
+        }
+
+        function callEmergency() {
+            closeEmergencyModal();
+            speak('正在拨打紧急联系人，请稍候');
+            showToast('📞 正在拨打 138****8888 ...');
+            // 模拟拨打
+            setTimeout(() => {
+                showToast('📞 电话已接通，请通话');
+            }, 1500);
+        }
+
+        // 点击遮罩关闭弹窗
+        document.getElementById('emergency-modal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeEmergencyModal();
+            }
+        });
+
+        // ============ 键盘导航 ============
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                if (document.getElementById('emergency-modal').classList.contains('active')) {
+                    closeEmergencyModal();
+                }
+            }
+            // 数字快捷键：1=首页 2=叫车 3=方案
+            if (e.key === '1' && !document.getElementById('emergency-modal').classList.contains('active')) {
+                navigateTo('home-page');
+            }
+            if (e.key === '2' && !document.getElementById('emergency-modal').classList.contains('active')) {
+                navigateTo('booking-page');
+            }
+            if (e.key === '3' && !document.getElementById('emergency-modal').classList.contains('active')) {
+                navigateTo('pricing-page');
+            }
+        });
+
+        // ============ 初始化 ============
+        function init() {
+            // 确保首页显示
+            document.getElementById('home-page').classList.add('active');
+            updateBottomNav('home-page');
+            // 欢迎语音（延迟，避免浏览器阻止自动播放）
+            setTimeout(() => {
+                speak('欢迎使用声行出行，点击中间的大按钮开始叫车');
+            }, 1200);
+            console.log('🚗 声行出行 v0.1 MVP 原型已就绪');
+            console.log('   - 首页：点击大麦克风按钮开始');
+            console.log('   - 叫车页：选择常去地点或语音输入');
+            console.log('   - 紧急联系：底部导航或任何页面的紧急按钮');
+            console.log('   - 机构方案：底部"方案"按钮查看B端定价');
+            console.log('   💡 键盘快捷键：1=首页 2=叫车 3=方案 Esc=关闭弹窗');
+        }
+
+        init();
+
+        // ============ 阻止双击缩放（老年友好） ============
+        document.addEventListener('dblclick', function(e) {
+            if (e.target.closest('button')) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+    </script>
+</body>
+</html>

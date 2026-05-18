@@ -1,0 +1,111 @@
+{
+  "id": "proj_做一个帮大学生自动排_20260518182548",
+  "idea": "做一个帮大学生自动排课并推荐自习室的APP",
+  "status": "failed",
+  "created_at": "2026-05-18T18:25:48",
+  "updated_at": "2026-05-18T18:25:48",
+  "stages": {
+    "market_research": {
+      "name": "market_research",
+      "status": "failed",
+      "input": {
+        "idea_raw": "做一个帮大学生自动排课并推荐自习室的APP"
+      },
+      "output": null,
+      "error": "KeyError: 'Input to ChatPromptTemplate is missing variables {\\'\\\\n  \"name\"\\', \\'\\\\n  \"idea_summary\"\\'}.  Expected: [\\'\\\\n  \"idea_summary\"\\', \\'\\\\n  \"name\"\\', \\'input\\'] Received: [\\'input\\']\\nNote: if you intended {\\n  \"name\"} to be part of the string and not a variable, please escape it with double curly braces like: \\'{{\\n  \"name\"}}\\'.\\nFor troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/INVALID_PROMPT_INPUT '\nTraceback (most recent call last):\n  File \"d:\\AI_worker\\backend\\pipeline.py\", line 231, in _run_stage\n    raw = tool.invoke(stage_input)\n          ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\tools\\base.py\", line 598, in invoke\n    return self.run(tool_input, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\tools\\base.py\", line 907, in run\n    raise error_to_raise\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\tools\\base.py\", line 873, in run\n    response = context.run(self._run, *tool_args, **tool_kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\tools\\structured.py\", line 90, in _run\n    return self.func(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"d:\\AI_worker\\agent\\role_A_agent.py\", line 73, in market_research\n    report_text = _chain.invoke({\"input\": user_input})\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\runnables\\base.py\", line 3127, in invoke\n    input_ = context.run(step.invoke, input_, config, **kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\prompts\\base.py\", line 217, in invoke\n    return self._call_with_config(\n           ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\runnables\\base.py\", line 2050, in _call_with_config\n    context.run(\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\runnables\\config.py\", line 428, in call_func_with_variable_args\n    return func(input, **kwargs)  # type: ignore[call-arg]\n           ^^^^^^^^^^^^^^^^^^^^^\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\prompts\\base.py\", line 190, in _format_prompt_with_error_handling\n    inner_input_ = self._validate_input(inner_input)\n                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"c:\\Users\\lzj\\anaconda3\\Lib\\site-packages\\langchain_core\\prompts\\base.py\", line 184, in _validate_input\n    raise KeyError(\nKeyError: 'Input to ChatPromptTemplate is missing variables {\\'\\\\n  \"name\"\\', \\'\\\\n  \"idea_summary\"\\'}.  Expected: [\\'\\\\n  \"idea_summary\"\\', \\'\\\\n  \"name\"\\', \\'input\\'] Received: [\\'input\\']\\nNote: if you intended {\\n  \"name\"} to be part of the string and not a variable, please escape it with double curly braces like: \\'{{\\n  \"name\"}}\\'.\\nFor troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/INVALID_PROMPT_INPUT '\n",
+      "started_at": "2026-05-18T18:25:48",
+      "ended_at": "2026-05-18T18:25:48",
+      "duration_ms": 18,
+      "attempt": 1
+    },
+    "tech_feasibility_check": {
+      "name": "tech_feasibility_check",
+      "status": "pending",
+      "input": null,
+      "output": null,
+      "error": null,
+      "started_at": null,
+      "ended_at": null,
+      "duration_ms": null,
+      "attempt": 0
+    },
+    "biz_viability_check": {
+      "name": "biz_viability_check",
+      "status": "pending",
+      "input": null,
+      "output": null,
+      "error": null,
+      "started_at": null,
+      "ended_at": null,
+      "duration_ms": null,
+      "attempt": 0
+    },
+    "build_prototype": {
+      "name": "build_prototype",
+      "status": "pending",
+      "input": null,
+      "output": null,
+      "error": null,
+      "started_at": null,
+      "ended_at": null,
+      "duration_ms": null,
+      "attempt": 0
+    },
+    "ops_and_feedback": {
+      "name": "ops_and_feedback",
+      "status": "pending",
+      "input": null,
+      "output": null,
+      "error": null,
+      "started_at": null,
+      "ended_at": null,
+      "duration_ms": null,
+      "attempt": 0
+    }
+  },
+  "events": [
+    {
+      "ts": "2026-05-18T18:25:48",
+      "type": "project_created",
+      "payload": {
+        "idea": "做一个帮大学生自动排课并推荐自习室的APP"
+      }
+    },
+    {
+      "ts": "2026-05-18T18:25:48",
+      "type": "started",
+      "payload": {
+        "start_from": "market_research"
+      }
+    },
+    {
+      "ts": "2026-05-18T18:25:48",
+      "type": "stage_started",
+      "payload": {
+        "stage": "market_research",
+        "input": {
+          "idea_raw": "做一个帮大学生自动排课并推荐自习室的APP"
+        },
+        "attempt": 1
+      }
+    },
+    {
+      "ts": "2026-05-18T18:25:48",
+      "type": "stage_failed",
+      "payload": {
+        "stage": "market_research",
+        "error": "'Input to ChatPromptTemplate is missing variables {\\'\\\\n  \"name\"\\', \\'\\\\n  \"idea_summary\"\\'}.  Expected: [\\'\\\\n  \"idea_summary\"\\', \\'\\\\n  \"name\"\\', \\'input\\'] Received: [\\'input\\']\\nNote: if you intended {\\n  \"name\"} to be part of the string and not a variable, please escape it with double curly braces like: \\'{{\\n  \"name\"}}\\'.\\nFor troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/INVALID_PROMPT_INPUT '"
+      }
+    },
+    {
+      "ts": "2026-05-18T18:25:48",
+      "type": "failed",
+      "payload": {
+        "error": "'Input to ChatPromptTemplate is missing variables {\\'\\\\n  \"name\"\\', \\'\\\\n  \"idea_summary\"\\'}.  Expected: [\\'\\\\n  \"idea_summary\"\\', \\'\\\\n  \"name\"\\', \\'input\\'] Received: [\\'input\\']\\nNote: if you intended {\\n  \"name\"} to be part of the string and not a variable, please escape it with double curly braces like: \\'{{\\n  \"name\"}}\\'.\\nFor troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/INVALID_PROMPT_INPUT '"
+      }
+    }
+  ],
+  "chats": {},
+  "final_answer": "",
+  "html_path": null
+}
